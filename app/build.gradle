@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' }
+
+// Versi = VERSION di version.properties + nomor build GitHub, contoh 1.3.7.
+def ver = new Properties()
+rootProject.file('version.properties').withInputStream { ver.load(it) }
+def parts = ver.getProperty('VERSION').trim().tokenize('.')
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0') as int
+
+android {
+    namespace 'com.septian.caselog'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId 'com.septian.caselog'
+        minSdk 26
+        targetSdk 34 // sengaja 34, supaya tampilan tidak tertutup status bar di Android 15+
+        versionCode((parts[0] as int) * 1000000 + (parts[1] as int) * 1000 + run)
+        versionName "${parts[0]}.${parts[1]}.${run}"
+    }
+    signingConfigs {
+        release {
+            def ks = System.getenv('CASELOG_KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('CASELOG_KEY_PASSWORD')
+                keyAlias 'caselog'
+                keyPassword System.getenv('CASELOG_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('CASELOG_KEYSTORE_FILE')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
