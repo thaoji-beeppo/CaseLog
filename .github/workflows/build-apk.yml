@@ -1,0 +1,54 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.4'
+          cache-provider: basic
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEYSTORE_B64: ${{ secrets.CASELOG_KEYSTORE }}
+          KEY_PASSWORD: ${{ secrets.CASELOG_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Secret CASELOG_KEYSTORE atau CASELOG_KEY_PASSWORD belum diisi. Lihat README."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -di > "$RUNNER_TEMP/caselog.keystore"
+          echo "CASELOG_KEYSTORE_FILE=$RUNNER_TEMP/caselog.keystore" >> "$GITHUB_ENV"
+      - name: Build APK
+        env:
+          CASELOG_KEY_PASSWORD: ${{ secrets.CASELOG_KEY_PASSWORD }}
+        run: |
+          # buang spasi / baris baru yang ikut ter-copy saat mengisi secret
+          export CASELOG_KEY_PASSWORD="$(printf '%s' "$CASELOG_KEY_PASSWORD" | tr -d '[:space:]')"
+          gradle assembleRelease --no-daemon
+      - name: Hapus kunci dari server build
+        if: always()
+        run: rm -f "$RUNNER_TEMP/caselog.keystore"
+      - name: Beri nama APK sesuai versi
+        run: |
+          V="$(sed -n 's/^VERSION=//p' version.properties | tr -d '\r ').$GITHUB_RUN_NUMBER"
+          cp app/build/outputs/apk/release/app-release.apk "CaseLog-v$V.apk"
+          echo "APK=CaseLog-v$V.apk" >> "$GITHUB_ENV"
+          echo "### CaseLog v$V siap di-download di bagian Artifacts" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.APK }}
+          archive: false
+          if-no-files-found: error
